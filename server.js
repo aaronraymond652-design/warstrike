@@ -1,6 +1,5 @@
 const http=require('http'),fs=require('fs'),{WebSocketServer}=require('ws');
-const web=http.createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');const f=['/lobby.js','/hud.js','/account.js'].includes(q.url)?q.url.slice(1):'index.html';if(f!='index.html')r.setHeader('content-type','text/javascript');fs.createReadStream(__dirname+'/'+f).pipe(r)});
-const _old=web.listeners('request')[0];web.removeAllListeners('request');web.on('request',(q,r)=>{const u=q.url.split('?')[0];const send=(t,d)=>{r.setHeader('content-type',t);r.end(d)};const read=n=>fs.readFileSync(__dirname+'/'+n);try{if(u=='/manifest.json')return send('application/manifest+json',JSON.stringify({id:'/',name:'Warstrike Legends',short_name:'Warstrike',description:'Online multiplayer shooter',start_url:'/',display:'fullscreen',orientation:'landscape',background_color:'#12161e',theme_color:'#12161e',icons:[192,512].map(s=>({src:'/icon-'+s+'.png',sizes:s+'x'+
+const web=http.createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');const f=['/lobby.js','/hud.js','/account.js'].includes(q.url)?q.url.slice(1):'index.html';if(f!='index.html')r.setHeader('content-type','text/javascript');fs.createReadStream(__dirname+'/'+f).pipe(r)})
 const GUNS=[[20,110,30,1800],[18,90,30,1700],[90,1200,5,2600],[14,80,50,2200],[16,100,30,1900],[35,300,7,1400]]; // damage, ms between shots, magazine, reload ms
 const box=(x,z,w,h,d,t)=>({x,z,w,h,d,t});
 const MAP=[box(0,-48,96,7,1,'wall'),box(0,48,96,7,1,'wall'),box(-48,0,1,7,96,'wall'),box(48,0,1,7,96,'wall')];
