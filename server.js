@@ -1,23 +1,25 @@
-const http=require('http'),fs=require('fs'),{WebSocketServer}=require('ws');
-const web=http.createServer((q,r)=>{if(q.url.split('?')[0]=='/.well-known/assetlinks.json'){r.setHeader('content-type','application/json');return r.end('[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"app.railway.up.warstrike_production.twa","sha256_cert_fingerprints":["3E:39:84:A4:E2:4F:97:F3:A2:EB:F5:FE:6F:0D:36:E5:BE:6F:09:36:A4:4B:FA:70:CA:F5:DC:0E:A7:A0:36:08"]}}]')}r.setHeader('content-type','text/html; charset=utf-8');const f=['/lobby.js','/hud.js','/account.js'].includes(q.url)?q.url.slice(1):'index.html';if(f!='index.html')r.setHeader('content-type','text/javascript');fs.createReadStream(__dirname+'/'+f).pipe(r)});
+const http=require('http'),fs=require('fs'),{WebSocketServer}=require('ws'),MAPS=require('./maps');
+const web=http.createServer((q,r)=>{if(q.url.split('?')[0]=='/.well-known/assetlinks.json'){r.setHeader('content-type','application/json');return r.end('[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"app.railway.up.warstrike_production.twa","sha256_cert_fingerprints":["3E:39:84:A4:E2:4F:97:F3:A2:EB:F5:FE:6F:0D:36:E5:BE:6F:09:36:A4:4B:FA:70:CA:F5:DC:0E:A7:A0:36:08"]}}]')}r.setHeader('content-type','text/html; charset=utf-8');const f=['/env.js','/lobby.js','/hud.js','/account.js'].includes(q.url)?q.url.slice(1):'index.html';if(f!='index.html')r.setHeader('content-type','text/javascript');fs.createReadStream(__dirname+'/'+f).pipe(r)});
 const GUNS=[[20,110,30,1800],[18,90,30,1700],[90,1200,5,2600],[14,80,50,2200],[16,100,30,1900],[35,300,7,1400]]; // damage, ms between shots, magazine, reload ms
-const box=(x,z,w,h,d,t)=>({x,z,w,h,d,t});
-const MAP=[box(0,-48,96,7,1,'wall'),box(0,48,96,7,1,'wall'),box(-48,0,1,7,96,'wall'),box(48,0,1,7,96,'wall')];
-for(const[x,z]of[[-30,-28],[0,-30],[30,-26],[-32,2],[31,6],[-28,30],[2,28],[30,32]])MAP.push(box(x,z,10,5,8,x?'hangar':'hangar2'));
-for(const[x,z]of[[-4,4],[-2.8,4],[3,-3],[4.2,-3],[-13,9],[14,-3],[0,-15],[2,13],[-18,-12],[19,18],[-12,38],[16,-38],[38,-10],[-40,-14],[12,12],[-9,-22]])MAP.push(box(x,z,1.3,1.1,1.3,'crate'));
+const IDS=Object.keys(MAPS),TIMES=['dawn','day','sunset','night'];
 const rooms={},SIZE={'1v1':2,'2v2':4,'3v3':6,'4v4':8,'5v5':10,br:10};
 const RANGE={minutes:[1,30,10],kills:[1,200,30],rounds:[1,15,5],respawn:[1,30,5],protect:[0,10,3],hp:[50,200,100],zoneDmg:[1,30,5],zoneSecs:[60,600,240]};
-const blocked=(x,z,y)=>MAP.some(b=>Math.abs(x-b.x)<b.w/2+.4&&Math.abs(z-b.z)<b.d/2+.4&&y<b.h-.05);
+const blocked=(map,x,z,y)=>map.some(b=>Math.abs(x-b.x)<b.w/2+.4&&Math.abs(z-b.z)<b.d/2+.4&&y<b.h-.05);
 const send=(p,m)=>p.ws.readyState==1&&p.ws.send(JSON.stringify(m)),all=(R,m)=>R.players.forEach(p=>send(p,m)),num=v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0;
 const list=R=>[...R.players.values()],br=R=>R.mode=='br',oneLife=R=>br(R)||R.mode=='1v1'||!R.set.respawnOn;
-const lobby=R=>all(R,{t:'lobby',code:R.code,host:R.host,mode:R.mode,set:R.set,phase:R.phase,p:list(R).map(p=>({id:p.id,n:p.n,team:p.team,ready:p.ready,on:!p.gone}))});
+const lobby=R=>all(R,{t:'lobby',code:R.code,host:R.host,mode:R.mode,set:R.set,phase:R.phase,map:R.pick,maps:['auto',...IDS],p:list(R).map(p=>({id:p.id,n:p.n,team:p.team,ready:p.ready,on:!p.gone}))});
+const startMsg=R=>{const m=MAPS[R.mapId];return{t:'start',map:m.boxes,mapId:R.mapId,name:m.name,ground:m.ground,patches:m.patches}};
+// weather and time of day are decided here so every client sees the same thing (visual only)
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+function sky(R,now){if(now<R.skyAt)return;R.env={time:R.env?TIMES[(TIMES.indexOf(R.env.time)+1)%4]:'day',weather:pickOne(MAPS[R.mapId].weather),wind:Math.round(Math.random()*100)/100};R.skyAt=now+90000}
 function spawn(R,p){const foes=list(R).filter(q=>q!=p&&q.hp>0&&(br(R)||q.team!=p.team));
  for(let i=0;i<300;i++){p.x=Math.random()*80-40;p.z=br(R)?Math.random()*84-42:(p.team?1:-1)*(36+Math.random()*9);
-  if(!blocked(p.x,p.z,0)&&(i>150||foes.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>(br(R)?12:8))))break}
+  if(!blocked(MAPS[R.mapId].boxes,p.x,p.z,0)&&(i>150||foes.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>(br(R)?12:8))))break}
  Object.assign(p,{y:0,vy:0,hp:R.set.hp,ammo:GUNS[p.g][2],reload:0,back:0,safe:Date.now()+R.set.protect*1000,armor:0,hitters:new Set()})}
-function loot(n){const a=[];while(a.length<n){const x=Math.random()*80-40,z=Math.random()*64-32;if(!blocked(x,z,0))a.push({id:a.length,k:a.length%3,x,z,at:0})}return a}
+function loot(map,n){const a=[];while(a.length<n){const x=Math.random()*80-40,z=Math.random()*64-32;if(!blocked(map,x,z,0))a.push({id:a.length,k:a.length%3,x,z,at:0})}return a}
 function round(R){R.players.forEach(p=>{p.hp=0});R.players.forEach(p=>spawn(R,p));R.next=0}
-function start(R){R.phase='play';R.score=[0,0];R.kills=[0,0];R.began=Date.now();R.out=[];R.players.forEach(p=>Object.assign(p,{k:0,d:0,as:0,dmg:0}));round(R);R.items=loot(br(R)?30:9);all(R,{t:'start',map:MAP});lobby(R)}
+function start(R){R.mapId=R.pick=='auto'?IDS[R.turn++%IDS.length]:R.pick;R.env=null;R.skyAt=0;sky(R,Date.now());
+ R.phase='play';R.score=[0,0];R.kills=[0,0];R.began=Date.now();R.out=[];R.players.forEach(p=>Object.assign(p,{k:0,d:0,as:0,dmg:0}));round(R);R.items=loot(MAPS[R.mapId].boxes,br(R)?30:9);all(R,startMsg(R));lobby(R)}
 function end(R,team,winner){R.phase='lobby';const rows=list(R).map(p=>({id:p.id,n:p.n,team:p.team,k:p.k,d:p.d,a:p.as,dmg:p.dmg,place:br(R)?(p.id==winner?1:R.out.indexOf(p.id)<0?2:R.players.size-R.out.indexOf(p.id)):0}));
  const mvp=[...rows].sort((a,b)=>b.k*100+b.a*50+b.dmg-a.k*100-a.a*50-a.dmg)[0];
  all(R,{t:'end',mode:R.mode,team,winner,mvp:mvp&&mvp.id,score:R.score,kills:R.kills,secs:Math.round((Date.now()-R.began)/1000),rows});
@@ -29,14 +31,15 @@ function kill(R,p,by,now){p.hp=0;p.d++;p.back=now+R.set.respawn*1000;R.out.push(
 function ray(o,d,min,max){let a=0,b=1e9;for(let i=0;i<3;i++){const t=(min[i]-o[i])/d[i],u=(max[i]-o[i])/d[i];a=Math.max(a,Math.min(t,u));b=Math.min(b,Math.max(t,u))}return a<=b?a:Infinity}
 function fire(R,p,now){const[dmg,gap,mag]=GUNS[p.g];if(p.reload||now<p.next)return;if(!p.ammo)return void(p.reload=now+GUNS[p.g][3]);p.next=now+gap;p.ammo--;p.safe=0;all(R,{t:'shot',id:p.id,g:p.g});
  const o=[p.x,p.y+(p.in.c?1.05:1.65),p.z],cp=Math.cos(p.in.p),d=[-Math.sin(p.in.r)*cp,Math.sin(p.in.p),-Math.cos(p.in.r)*cp];
- let best=Math.min(200,...MAP.map(b=>ray(o,d,[b.x-b.w/2,0,b.z-b.d/2],[b.x+b.w/2,b.h,b.z+b.d/2]))),hit;
+ let best=Math.min(200,...MAPS[R.mapId].boxes.map(b=>ray(o,d,[b.x-b.w/2,0,b.z-b.d/2],[b.x+b.w/2,b.h,b.z+b.d/2]))),hit;
  R.players.forEach(q=>{if(q==p||q.hp<=0)return;const s=ray(o,d,[q.x-.35,q.y,q.z-.35],[q.x+.35,q.y+(q.in.c?1.3:1.85),q.z+.35]);if(s<best){best=s;hit=q}});
  if(!hit||now<hit.safe||(!br(R)&&hit.team==p.team&&!R.set.ff))return;
  if(br(R)||hit.team!=p.team){p.dmg+=Math.min(dmg,hit.hp);hit.hitters.add(p)}const soak=Math.min(hit.armor,dmg/2);hit.armor-=soak;hit.hp-=dmg-soak;send(p,{t:'feed',s:'Hit'});if(hit.hp<=0)kill(R,hit,br(R)||hit.team!=p.team?p:null,now)}
-function tick(R,now,dt){const set=R.set,t=(now-R.began)/1000,zone=br(R)?Math.max(5,68-63*Math.max(0,t-30)/set.zoneSecs):0;
+function tick(R,now,dt){const set=R.set,MAP=MAPS[R.mapId].boxes,t=(now-R.began)/1000,zone=br(R)?Math.max(5,68-63*Math.max(0,t-30)/set.zoneSecs):0;
+ sky(R,now);
  R.players.forEach(p=>{if(p.hp<=0){if(!oneLife(R)&&now>p.back)spawn(R,p);return}
   const i=p.in,l=Math.max(1,Math.hypot(i.x,i.y)),v=(i.c||i.a?2.2:4.8)*dt/l,s=Math.sin(i.r),c=Math.cos(i.r),nx=p.x+(i.x*c+i.y*s)*v,nz=p.z+(i.y*c-i.x*s)*v;
-  if(!blocked(nx,p.z,p.y))p.x=nx;if(!blocked(p.x,nz,p.y))p.z=nz;
+  if(!blocked(MAP,nx,p.z,p.y))p.x=nx;if(!blocked(MAP,p.x,nz,p.y))p.z=nz;
   const floor=MAP.reduce((h,b)=>Math.abs(p.x-b.x)<b.w/2+.4&&Math.abs(p.z-b.z)<b.d/2+.4&&p.y>=b.h-.1?Math.max(h,b.h):h,0);
   if(i.j&&p.y<=floor+.01)p.vy=5.5;p.vy-=14*dt;p.y+=p.vy*dt;if(p.y<=floor){p.y=floor;p.vy=0}
   if(p.reload&&now>p.reload){p.reload=0;p.ammo=GUNS[p.g][2]}if(i.f&&!R.next)fire(R,p,now);
@@ -54,7 +57,7 @@ function tick(R,now,dt){const set=R.set,t=(now-R.began)/1000,zone=br(R)?Math.max
   if(b>=lim||r>=lim||late)return end(R,b==r?-1:b>r?0:1);
   if(R.next&&now>R.next)round(R)}
  if(R.phase!='play')return;
- all(R,{t:'s',wx:R.wx,zone,max:set.hp,items:R.items.filter(i=>now>=i.at).map(i=>[i.id,i.k,i.x,i.z]),one:oneLife(R),mode:R.mode,score:R.score,left:Math.max(0,Math.ceil(set.minutes*60-t)),alive:alive.length,
+ all(R,{t:'s',wx:R.wx,env:R.env,zone,max:set.hp,items:R.items.filter(i=>now>=i.at).map(i=>[i.id,i.k,i.x,i.z]),one:oneLife(R),mode:R.mode,score:R.score,left:Math.max(0,Math.ceil(set.minutes*60-t)),alive:alive.length,
   p:all_.map(p=>({id:p.id,n:p.n,team:p.team,x:p.x,y:p.y,z:p.z,r:p.in.r,c:p.in.c,g:p.g,hp:Math.ceil(p.hp),k:p.k,ar:Math.ceil(p.armor),a:p.ammo,l:!!p.reload,wait:p.hp>0||oneLife(R)?0:Math.ceil((p.back-now)/1000)}))})}
 function drop(R,p){R.players.delete(p.id);if(!R.players.size)return void delete rooms[R.code];if(R.host==p.id)R.host=list(R)[0].id;lobby(R)}
 const teamCount=(R,n)=>list(R).filter(p=>p.team==n).length;
@@ -65,13 +68,13 @@ wss.on('connection',ws=>{let p,R;ws.alive=1;ws.on('pong',()=>ws.alive=1);
   if(!p){if(m.t!='join'||!/^\d{12}$/.test(m.uid)||typeof m.key!='string')return;
    let code=String(m.room);if(/^\d{12}$/.test(code))code=Object.keys(rooms).find(k=>rooms[k].players.has(code));
    if(m.room=='new'){do code='WS-'+Math.floor(1e5+Math.random()*9e5);while(rooms[code]);
-    rooms[code]={code,host:m.uid,mode:'1v1',phase:'lobby',wx:[0,1,2].includes(m.wx)?m.wx:0,players:new Map(),set:{respawnOn:true,ff:false}};for(const k in RANGE)rooms[code].set[k]=RANGE[k][2]}
+    rooms[code]={code,host:m.uid,mode:'1v1',phase:'lobby',pick:'auto',turn:0,wx:[0,1,2].includes(m.wx)?m.wx:0,players:new Map(),set:{respawnOn:true,ff:false}};for(const k in RANGE)rooms[code].set[k]=RANGE[k][2]}
    R=rooms[code];if(!R)return no('Room not found.');
    p=R.players.get(m.uid);
    if(p){if(p.key!=m.key)return no('That UID is already in the room.');const old=p.ws;p.ws=ws;p.gone=0;old.terminate()}
    else{if(R.phase!='lobby')return no('Match already started.');if(R.players.size>=SIZE[R.mode])return no('Room is full.');
     p={ws,id:m.uid,key:m.key,n:String(m.n).slice(0,16),g:0,k:0,next:0,hp:0,team:teamCount(R,0)<=teamCount(R,1)?0:1,ready:false,in:{x:0,y:0,r:0,p:0}};R.players.set(p.id,p)}
-   send(p,{t:'hi',code,peers:[...R.players.keys()].filter(i=>i!=p.id)});if(R.phase=='play')send(p,{t:'start',map:MAP});return lobby(R)}
+   send(p,{t:'hi',code,peers:[...R.players.keys()].filter(i=>i!=p.id)});if(R.phase=='play')send(p,startMsg(R));return lobby(R)}
   if(p.ws!=ws||R.players.get(p.id)!=p)return;const host=R.host==p.id,idle=R.phase=='lobby';
   if(m.t=='in')p.in={x:num(m.x),y:num(m.y),r:+m.r||0,p:Math.max(-1.3,Math.min(1.3,+m.p||0)),f:!!m.f,j:!!m.j,c:!!m.c,a:!!m.a};
   else if(m.t=='gun'&&GUNS[m.g]&&m.g!=p.g){p.g=m.g;p.ammo=0;p.reload=Date.now()+1000}
@@ -83,6 +86,7 @@ wss.on('connection',ws=>{let p,R;ws.alive=1;ws.on('pong',()=>ws.alive=1);
   else if(m.t=='team'&&R.mode!='br'&&teamCount(R,1-p.team)<SIZE[R.mode]/2){p.team=1-p.team;p.ready=false;lobby(R)}
   else if(!host)return;
   else if(m.t=='mode'&&Object.hasOwn(SIZE,m.v)){if(R.players.size>SIZE[m.v])return no('Too many players for that mode.');R.mode=m.v;list(R).forEach((q,i)=>{q.team=i%2;q.ready=false});lobby(R)}
+  else if(m.t=='map'&&(m.v=='auto'||Object.hasOwn(MAPS,m.v))){R.pick=m.v;lobby(R)}
   else if(m.t=='set'){if(Object.hasOwn(RANGE,m.k)){const[a,b,d]=RANGE[m.k];R.set[m.k]=Math.max(a,Math.min(b,Math.round(+m.v)||d))}else if(m.k=='ff'||m.k=='respawnOn')R.set[m.k]=!!m.v;else return;lobby(R)}
   else if(m.t=='kick'&&m.id!=p.id){const q=R.players.get(m.id);if(q){send(q,{t:'kicked'});drop(R,q);q.ws.close()}}
   else if(m.t=='start'){const n=R.players.size,full=br(R)?n>=2:n==SIZE[R.mode]&&teamCount(R,0)==n/2;

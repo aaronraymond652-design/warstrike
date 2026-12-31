@@ -14,13 +14,13 @@ function show(m,uid,tell){last=[m,uid,tell];if(m.phase!='lobby'){note='';return 
  const row=p=>`<div class="row"><span class="av">${esc(p.n[0]||'?').toUpperCase()}</span><span class="n">${esc(p.n)}${p.id==m.host?' ★ Host':''}<small>${p.id}</small></span><span>${!p.on?'Reconnecting':p.id==m.host?'':p.ready?'✔ Ready':'Not ready'}</span>${host&&p.id!=uid?`<button data-kick="${p.id}">Kick</button>`:''}</div>`;
  const col=(title,ps,n)=>`<div class="c"><h3>${title}</h3>${ps.map(row).join('')}${'<div class="row">Open slot</div>'.repeat(Math.max(0,n-ps.length))}</div>`;
  const keys=['minutes','hp','protect',...(br?['zoneDmg','zoneSecs']:m.mode=='1v1'?['rounds']:m.set.respawnOn?['kills','respawn']:['rounds'])];
- el.innerHTML=`<div><b>INDUSTRIAL ZONE · ROOM ${m.code}</b> <button data-a="copy">Copy code</button><button data-a="invite">Invite by UID</button><button data-a="leave">Leave</button></div><div style="color:#e8a33d">${esc(note)}</div>
+ el.innerHTML=`<div><b>ROOM ${m.code}</b> <button data-a="copy">Copy code</button><button data-a="invite">Invite by UID</button><button data-a="leave">Leave</button></div><div style="color:#e8a33d">${esc(note)}</div>
  <div class="g">${br?col('Fighters',m.p,size):col('<span style="color:#39f">Blue Team</span>',m.p.filter(p=>p.team==0),size/2)+col('<span style="color:#f55">Red Team</span>',m.p.filter(p=>p.team==1),size/2)}
- <div class="c"><h3>Match settings</h3><select data-mode ${dis}>${Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k==m.mode?'selected':''}>${v}</option>`).join('')}</select>
+ <div class="c"><h3>Map${host?'':' (host picks)'}</h3><div>${(m.maps||[]).map(v=>`<button data-map="${v}" ${dis} aria-pressed="${v==m.map}" style="${v==m.map?'background:#e8a33d;color:#14100a':''}">${v=='auto'?'Rotate all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div><h3>Match settings</h3><select data-mode ${dis}>${Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k==m.mode?'selected':''}>${v}</option>`).join('')}</select>
  ${keys.map(k=>`<div>${LABEL[k]} <input type="number" data-k="${k}" value="${m.set[k]}" ${dis}></div>`).join('')}
  ${br?'':`<label><input type="checkbox" data-k="ff" ${m.set.ff?'checked':''} ${dis}> Friendly fire</label> ${m.mode=='1v1'?'':`<label><input type="checkbox" data-k="respawnOn" ${m.set.respawnOn?'checked':''} ${dis}> Respawn</label>`}`}</div></div>
  ${br?'':'<button data-a="team">Switch team</button>'}${host?'<button class="go" data-a="start">START MATCH</button>':'<button class="go" data-a="ready">READY / UNREADY</button>'}`;
- el.onclick=e=>{const a=e.target.dataset.a,k=e.target.dataset.kick;if(k)return tell({t:'kick',id:k});if(!a)return;note='';
+ el.onclick=e=>{const a=e.target.dataset.a,k=e.target.dataset.kick;if(k)return tell({t:'kick',id:k});if(e.target.dataset.map)return tell({t:'map',v:e.target.dataset.map});if(!a)return;note='';
   if(a=='copy')navigator.clipboard.writeText(m.code);
   else if(a=='invite'){const v=prompt('Friend’s 12-digit UID');if(v&&window.Peer){const pr=new Peer(undefined,window.PEER_OPTS);pr.on('open',()=>{const c=pr.connect('wsl-'+v.trim());c.on('open',()=>c.send({from:m.code,n:localStorage.wsName||'A friend'}))})}}
   else if(a=='leave'){tell({t:'leave'});location.reload()}else tell({t:a})};
